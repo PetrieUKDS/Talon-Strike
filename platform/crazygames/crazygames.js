@@ -67,7 +67,7 @@
       const now = G.state;
       if (now !== was) {
         if ((was === 'complete' || was === 'failed') && !skipMidgame) midgame();
-        if (was === 'failed') skipMidgame = false;
+        if (was === 'failed' || was === 'complete') skipMidgame = false;
         if (now === 'complete') call((s) => s.game.happytime());
         was = now;
       }
@@ -99,6 +99,25 @@
       adStarted: () => rewardedHook.silence(true),
       adFinished: finish,
       adError: (e) => { log('rewarded ad not shown', e && e.code); finish(); },
+    }));
+  };
+
+  // The results screen's DOUBLE PAY asks for this (see G.doublePay). Unlike the continue, the bonus is only
+  // paid when the ad actually played: done(false) on adError, and the game says no ad was available.
+  window.__talonBonusAd = (done) => {
+    if (!sdk || !rewardedHook) { done(false); return; }
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      rewardedHook.silence(false);
+      if (ok) rewardedHook.skipMidgame();
+      done(ok);
+    };
+    call((s) => s.ad.requestAd('rewarded', {
+      adStarted: () => rewardedHook.silence(true),
+      adFinished: () => finish(true),
+      adError: (e) => { log('rewarded ad not shown', e && e.code); finish(false); },
     }));
   };
 

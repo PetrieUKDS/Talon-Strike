@@ -93,6 +93,11 @@ const Save = {
     return m;
   },
 
+  // The first mission or contract cleared each day pays a bonus.
+  firstWinToday() {
+    return this.data.lastWin !== todayKey();
+  },
+
   // Record a cleared mission: unlock the next one, keep the best score and star count,
   // bank the earnings. Clearing the last mission finishes the campaign.
   cleared(index, earned, stars) {

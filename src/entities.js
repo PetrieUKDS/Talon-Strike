@@ -1484,6 +1484,7 @@ class Enemy {
     }
     g.addScore(this.score, this.x, this.y);
     g.kills++;
+    g.onKill(this);
     g.maybeDrop(this.x, this.y);
   }
   // The target to aim at: the player, or a friendly unit (convoy truck, base HQ) that is
@@ -2433,6 +2434,7 @@ class PatrolBoat extends Enemy {
     g.explode(this.x, this.y, this.boom);
     g.addScore(this.score, this.x, this.y);
     g.kills++;
+    g.onKill(this);
     g.maybeDrop(this.x, this.y);
   }
   draw(ctx) {

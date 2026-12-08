@@ -56,6 +56,16 @@ const minBucket = (sec) => {
   return m < 1 ? '0-1' : m < 3 ? '1-3' : m < 6 ? '3-6' : m < 10 ? '6-10' : '10-plus';
 };
 
+// Kills in quick succession (within STREAK_GAP seconds of the last) build a streak; these counts pay a bonus.
+const STREAK_GAP = 3.5;
+const STREAKS = [
+  { n: 3, name: 'TRIPLE KILL', bonus: 300 },
+  { n: 5, name: 'RAMPAGE', bonus: 600 },
+  { n: 8, name: 'UNSTOPPABLE', bonus: 1000 },
+  { n: 12, name: 'ACE OF ACES', bonus: 2000 },
+];
+const FIRST_WIN_BONUS = 1000; // funds for the first mission or contract cleared each day
+
 // Total flying time this visit at which to send a played/<n>-min event (CrazyGames judges the first minute).
 const PLAY_MARKS = [1, 5, 10, 30];
 
@@ -316,6 +326,8 @@ const G = {
     this.damageTaken = 0;
     this.missionTime = 0;
     this.revived = false; this.reviving = false;
+    this.doubled = false; this.bonusBusy = false;
+    this.streak = 0; this.streakT = 0; this.hitStop = 0;
     this.tut = tutorial ? { step: 0, fired: 0, missile: false, flash: 0 } : null;
     this.terrain.reset();
     this.player = new Player(this.base.x, this.base.y, this.vehicle, Save.mods());
@@ -326,6 +338,66 @@ const G = {
     this.cam.x = this.player.x;
     this.cam.y = this.player.y;
     this.setState('briefing');
+  },
+
+  // Leave a mission in progress for the contract board or mission select. Nothing from it is kept.
+  quitToMenu() {
+    Sfx.beep();
+    Sfx.setRotor(false);
+    gc(`${this.outcomeTag()}/quit/${minBucket(this.missionTime)}`);
+    this.score = this.missionStartScore;
+    if (this.contract) this.openContracts();
+    else this.openMissions();
+  },
+
+  drawPaused(ctx) {
+    const lines = Input.touchMode ? ['Tap to resume']
+      : [`${Input.bindLabel('pause')} or click to resume`, 'C  controls / key bindings', 'O  settings', `${Input.bindLabel('mute')}  toggles sound`, 'Q  quit to menu'];
+    const bottom = this.drawCenterPanel(ctx, 'PAUSED', lines);
+    const bw = 220, bx = this.w / 2 - bw / 2, by = Math.min(this.h - 44, bottom + 8);
+    ctx.strokeStyle = '#c8d6dc';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx, by, bw, 34);
+    Hud.text(ctx, 'QUIT TO MENU', this.w / 2, by + 22, { size: 14, align: 'center', color: '#c8d6dc' });
+    this.menuHits = [{ kind: 'quit', x: bx, y: by, w: bw, h: 34 }];
+  },
+
+  // Double the mission or contract fee for watching a rewarded ad, once per win, only where a platform
+  // supplies window.__talonBonusAd(done). done(true) pays; done(false) means there was no ad to show.
+  canDouble() {
+    return typeof window.__talonBonusAd === 'function' && this.state === 'complete' && !this.doubled && this.lastPay > 0;
+  },
+
+  doublePay() {
+    this.bonusBusy = true;
+    gc('double-pay/asked');
+    window.__talonBonusAd((ok) => {
+      this.bonusBusy = false;
+      if (this.state !== 'complete') return;
+      if (!ok) return this.banner('NO AD AVAILABLE RIGHT NOW', '#9fb4c0');
+      this.doubled = true;
+      Save.data.funds += this.lastPay;
+      Save.write();
+      this.lastEarned += this.lastPay;
+      this.banner(`PAY DOUBLED  +${this.lastPay}`, HUD_GREEN);
+      Sfx.pickup();
+      gc('double-pay/used');
+    });
+  },
+
+  // Under a results panel: the double-pay button, where it's on offer.
+  completeButtons(ctx, bottom) {
+    this.menuHits = null;
+    if (this.stateT < 1.2 || !(this.canDouble() || this.bonusBusy)) return;
+    const label = this.bonusBusy ? 'LOADING AD...' : `${Input.touchMode ? '' : 'C  '}DOUBLE PAY +${this.lastPay} - WATCH AD`;
+    const bw = 320, bx = this.w / 2 - bw / 2, by = Math.min(this.h - 42, bottom + 6);
+    ctx.fillStyle = 'rgba(4,10,16,0.85)';
+    ctx.fillRect(bx, by, bw, 36);
+    ctx.strokeStyle = HUD_GREEN;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, 36);
+    Hud.text(ctx, label, this.w / 2, by + 23, { size: 14, align: 'center', color: HUD_GREEN });
+    this.menuHits = [{ kind: 'double', x: bx, y: by, w: bw, h: 36 }];
   },
 
   // A second chance after being shot down, once a mission, only where a platform supplies one:
@@ -403,6 +475,17 @@ const G = {
     let n = 0;
     for (const e of this.enemies) if (e.objective && !e.dead) n++;
     return n;
+  },
+
+  // Called for every enemy destroyed: builds the kill streak and pays its milestones.
+  onKill() {
+    this.streak = this.streakT > 0 ? this.streak + 1 : 1;
+    this.streakT = STREAK_GAP;
+    const step = STREAKS.find((s) => s.n === this.streak);
+    if (!step) return;
+    this.score += step.bonus;
+    this.banner(`${step.name}  +${step.bonus}`, HUD_AMBER);
+    Sfx.pickup();
   },
 
   addScore(n, x, y) {
@@ -494,6 +577,7 @@ const G = {
     }
     const d = dist(x, y, this.player.x, this.player.y);
     const near = clamp(1 - d / 1400, 0, 1);
+    if (near > 0.5 && size >= 30 && this.state === 'play') this.hitStop = Math.max(this.hitStop, size >= 60 ? 0.09 : 0.045);
     if (near > 0) {
       this.shake(Math.min(16, size * 0.3) * near);
       Sfx.explosion(size / 30, near);
@@ -793,6 +877,7 @@ const G = {
       case 'paused':
         if (Input.hit('KeyC')) this.openControls();
         else if (Input.hit('KeyO')) this.openSettings();
+        else if (this.stateT > 0.3 && (Input.hit('KeyQ') || (this.tapHit() || {}).kind === 'quit')) this.quitToMenu();
         else if (this.stateT > 0.2 && (Input.actionHit('pause') || Input.hit('btn_pause') || Input.confirm())) this.setState('play');
         break;
       case 'controls':
@@ -808,7 +893,11 @@ const G = {
           Sfx.setRotor(false);
           break;
         }
-        this.updateWorld(dt);
+        // Hit-stop: a big explosion close by freezes the action for a few frames, so it lands.
+        if (this.hitStop > 0) this.hitStop -= dt;
+        this.streakT -= dt;
+        if (this.streakT <= 0) this.streak = 0;
+        this.updateWorld(this.hitStop > 0 ? dt * 0.1 : dt);
         this.checkMission();
         this.playT += dt;
         if (this.playMark < PLAY_MARKS.length && this.playT >= PLAY_MARKS[this.playMark] * 60) {
@@ -824,8 +913,11 @@ const G = {
       case 'failed':
         this.updateWorld(dt);
         if (this.stateT < 1.2) break;
-        if (this.state === 'failed' && this.reviving) break;
-        if (this.state === 'failed' && this.canRevive() && (Input.hit('KeyC') || (this.tapHit() || {}).kind === 'revive')) {
+        if (this.reviving || this.bonusBusy) break;
+        if (this.state === 'complete' && this.canDouble() && (Input.hit('KeyC') || (this.tapHit() || {}).kind === 'double')) {
+          Sfx.confirm();
+          this.doublePay();
+        } else if (this.state === 'failed' && this.canRevive() && (Input.hit('KeyC') || (this.tapHit() || {}).kind === 'revive')) {
           Sfx.confirm();
           this.revive();
         } else if (this.state === 'failed' && (Input.hit('Escape') || (this.tapHit() || {}).kind === 'back')) {
@@ -1381,6 +1473,7 @@ const G = {
     const lines = [
       starString(this.lastStars) + `   Time ${fmtTime(this.missionTime)}`,
       ...this.bonuses.map((b) => `${b.got ? '★' : '☆'} ${b.label}${b.got ? '  +' + BONUS_STAR : ''}`),
+      ...(this.dailyBonus ? [`First win today  +${this.dailyBonus}`] : []),
       '',
       info.kind === 'daily' && !this.lastPay ? 'Daily pay already collected today' : `Contract pay ${this.lastPay}`,
       `Score ${this.score - this.missionStartScore}   Kills ${this.kills}`,
@@ -1396,7 +1489,7 @@ const G = {
       if (UPGRADE_RANKS.some((r) => r > this.rankBefore && r <= rank)) lines.push('NEW UPGRADE LEVEL IN THE WORKSHOP');
     }
     lines.push('', 'PRESS SPACE / TAP FOR THE WORKSHOP');
-    this.drawCenterPanel(ctx, 'CONTRACT COMPLETE', lines);
+    this.completeButtons(ctx, this.drawCenterPanel(ctx, 'CONTRACT COMPLETE', lines));
   },
 
   // ------------------------------------------------------------ workshop
@@ -1531,6 +1624,9 @@ const G = {
       ];
       for (const b of this.bonuses) if (b.got) this.score += BONUS_STAR;
       this.lastStars = 1 + this.bonuses.filter((b) => b.got).length;
+      this.dailyBonus = Save.firstWinToday() ? FIRST_WIN_BONUS : 0;
+      this.score += this.dailyBonus;
+      Save.data.lastWin = todayKey();
       this.saveBest();
       this.lastEarned = this.score - this.missionStartScore;
       this.rankBefore = Save.contracts().rank;
@@ -1858,7 +1954,7 @@ const G = {
             Hud.crosshair(ctx, s.x, s.y, !!this.lockTarget);
           } else Hud.crosshair(ctx, Input.mouse.x, Input.mouse.y, !!this.lockTarget);
         }
-        if (this.state === 'paused') this.drawCenterPanel(ctx, 'PAUSED', [`${Input.bindLabel('pause')} or tap to resume`, 'C  controls / key bindings', 'O  settings', `${Input.bindLabel('mute')}  toggles sound`]);
+        if (this.state === 'paused') this.drawPaused(ctx);
         if (this.state === 'complete') this.drawComplete(ctx);
         if (this.state === 'failed') this.drawFailed(ctx);
     }
@@ -2265,6 +2361,7 @@ const G = {
     const lines = [
       starString(this.lastStars) + `   Time ${fmtTime(this.missionTime)}`,
       ...this.bonuses.map((b) => `${b.got ? '★' : '☆'} ${b.label}${b.got ? '  +' + BONUS_STAR : ''}`),
+      ...(this.dailyBonus ? [`First win today  +${this.dailyBonus}`] : []),
       '',
       `Score ${this.score}   Kills ${this.kills}`, `Earned ${this.lastEarned}   Funds ${Save.data.funds}`, '',
     ];
@@ -2272,7 +2369,7 @@ const G = {
       lines.unshift('The militia is finished. Skywatch has a new tour for you.', 'NEW AIRCRAFT IN THE HANGAR: VIPER');
     }
     lines.push('PRESS SPACE / TAP FOR THE WORKSHOP');
-    this.drawCenterPanel(ctx, last ? 'CAMPAIGN COMPLETE' : 'MISSION COMPLETE', lines);
+    this.completeButtons(ctx, this.drawCenterPanel(ctx, last ? 'CAMPAIGN COMPLETE' : 'MISSION COMPLETE', lines));
   },
 
   drawFailed(ctx) {

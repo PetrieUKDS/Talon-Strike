@@ -86,7 +86,9 @@ const MISSIONS = [
     setup(g) {
       const placed = [];
       for (let i = 0; i < 3; i++) {
-        const pt = g.landPoint(g.base, 1300, 2600, (p) => placed.every((q) => dist(p.x, p.y, q.x, q.y) > 1000));
+        // The first site is a short flight from the base, so a new player is in a real fight within
+        // half a minute; the other two are further out.
+        const pt = g.landPoint(g.base, i ? 1300 : 760, i ? 2600 : 1050, (p) => placed.every((q) => dist(p.x, p.y, q.x, q.y) > 1000));
         placed.push(pt);
         const sam = new SamSite(pt.x, pt.y, g.difficulty);
         sam.objective = true;
