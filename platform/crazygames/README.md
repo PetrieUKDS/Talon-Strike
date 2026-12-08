@@ -16,6 +16,7 @@ The output goes to `dist/crazygames/` (the files to play) and `dist/talon-strike
 - **`happytime`** when a mission or contract is cleared.
 - **Midgame ad** when the player leaves the mission-complete or failure screen. The game's sound is suspended while it plays. Every screen they go to from there waits for input, so the game doesn't need pausing.
 - **Rewarded ad:** after being shot down, the failure screen offers KEEP FIGHTING (the C key or its button), once per mission. The game asks the adapter's `window.__talonReviveAd`, which plays a CrazyGames rewarded ad with the sound suspended. The player then carries on with full armour, missiles and flares and a 3-second shield. If no ad can be shown, the player still gets the continue. No midgame ad follows it. The normal game has no `__talonReviveAd`, so the option never appears on petrieuk.co.uk.
+- **Double pay:** the results screen offers DOUBLE PAY (C or its button) for a second rewarded ad, once per win, through the adapter's `window.__talonBonusAd`. Unlike the continue, it only pays when the ad actually played.
 - **CrazyGames mute setting** always wins over the in-game M key.
 - **Removed:**
   - the SEND FEEDBACK button, an outgoing link to the Tally form
