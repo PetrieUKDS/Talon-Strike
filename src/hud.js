@@ -315,7 +315,8 @@ const Hud = {
     const safe = g.safe || { l: 0, r: 0, b: 0 };
     if (!Input.sticks.move) this.text(ctx, 'MOVE', 70 + safe.l, g.h - 60 - safe.b, { size: 12, align: 'center', color: 'rgba(255,255,255,0.35)', shadow: false });
     const aimX = g.h < 520 ? g.w * 0.64 : g.w - 160 - safe.r; // clear of the corner buttons on short screens
-    if (!Input.sticks.aim) this.text(ctx, 'AIM + FIRE', aimX, g.h - 60 - safe.b, { size: 12, align: 'center', color: 'rgba(255,255,255,0.35)', shadow: false });
+    // Upright phones have the buttons where this label would go, and auto-aim covers it anyway.
+    if (!Input.sticks.aim && g.w >= g.h) this.text(ctx, 'AIM + FIRE', aimX, g.h - 60 - safe.b, { size: 12, align: 'center', color: 'rgba(255,255,255,0.35)', shadow: false });
     for (const b of Input.btnLayout) {
       const held = Input.buttons[b.id] !== undefined;
       ctx.fillStyle = held ? 'rgba(255,192,74,0.45)' : 'rgba(0,0,0,0.35)';

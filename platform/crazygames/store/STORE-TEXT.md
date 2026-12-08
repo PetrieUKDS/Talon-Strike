@@ -53,7 +53,7 @@ Land on your base pad to repair and rearm. Keys can be changed in the game (C on
 
 ## Orientation and devices
 
-- **Orientation:** landscape. Phones held upright are asked to turn sideways.
+- **Orientation:** both. It plays in landscape or with the phone held upright.
 - **Mobile:** yes, with twin-stick touch controls and auto-fire.
 
 ## Notes for the submission form

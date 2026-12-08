@@ -192,8 +192,15 @@ const Input = {
     const k = clamp(Math.min(w, h) / 380, 1, 1.35);
     const rx = w - safe.r, by = h - safe.b;
     // Landscape phones: an arc tucked into the bottom corner, clear of the radar above.
-    const short = h < 520;
-    this.btnLayout = [
+    // Upright phones: the same arc a little higher, under the right thumb, with pause up by the radar
+    // so the bottom edge stays free for flying.
+    const short = h < 520, tall = h > w;
+    this.btnLayout = tall ? [
+      { id: 'missile', x: rx - 62 * k, y: by - 120 * k, r: 34 * k, label: 'MSL' },
+      { id: 'flare', x: rx - 146 * k, y: by - 86 * k, r: 30 * k, label: 'FLR' },
+      { id: 'turbo', x: rx - 62 * k, y: by - 206 * k, r: 30 * k, label: 'TRB' },
+      { id: 'pause', x: rx - 34, y: safe.t + 218, r: 20, label: 'II' },
+    ] : [
       { id: 'missile', x: rx - 66 * k, y: by - (short ? 70 : 190) * k, r: 34 * k, label: 'MSL' },
       { id: 'flare', x: rx - (short ? 152 : 150) * k, y: by - (short ? 52 : 226) * k, r: 30 * k, label: 'FLR' },
       { id: 'turbo', x: rx - (short ? 74 : 66) * k, y: by - (short ? 158 : 276) * k, r: 30 * k, label: 'TRB' },
@@ -201,16 +208,14 @@ const Input = {
     ];
   },
 
-  // First touch: go full-screen and hold landscape where the browser allows it
-  // (Android Chrome does; iPhone Safari ignores both, so there "Add to Home Screen" is the way).
+  // First touch: go full-screen where the browser allows it (Android Chrome does; iPhone Safari
+  // doesn't, so there "Add to Home Screen" is the way). The game plays either way up.
   goFullscreen() {
     if (this.triedFullscreen) return;
     this.triedFullscreen = true;
     const el = document.documentElement;
     if (document.fullscreenElement || !el.requestFullscreen || matchMedia('(display-mode: fullscreen)').matches) return;
-    el.requestFullscreen({ navigationUI: 'hide' })
-      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
-      .catch(() => {});
+    el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   },
 
   // Standard-mapping gamepad: left stick flies, right stick aims, RT fires, LT missiles,

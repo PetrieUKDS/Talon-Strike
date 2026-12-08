@@ -72,7 +72,7 @@ The mouse also works for aiming and firing.
 
 - **Twin-stick touch controls:** drag on the left half of the screen to fly. Auto-aim and auto-fire are on for touch by default, so your aircraft turns to the nearest enemy and shoots by itself, and one thumb is enough to fight. Drag on the right half to aim yourself. On-screen buttons cover missiles, flares, turbo and pause.
 - **Missile lock:** you don't need to point at a target to lock it. With touch, a controller or the turn keys, missiles lock the best enemy in range in any direction, favouring ones ahead. The lock holds while that enemy stays in range, and aiming straight at something else switches it. Homing missiles turn round to reach targets behind you. With the mouse, aiming picks the target.
-- **Landscape only:** if you hold the phone upright, the game pauses and asks you to rotate it. On Android it also goes full-screen on your first tap.
+- **Either way up:** the game plays in landscape or with the phone held upright. Upright, the missile, flare and turbo buttons sit under your right thumb and pause moves up beside the radar. On Android it also goes full-screen on your first tap.
 - **Fits around the screen:** the buttons scale with the screen, and the HUD keeps clear of notches and the home bar.
 - **Vibration:** phones that support it buzz when you're hit.
 
@@ -114,6 +114,13 @@ Settings has a **SEND FEEDBACK** button that opens a Tally form in a new tab. It
 ### Training
 
 The first time you play, the title screen shows a single PLAY button that goes straight into Operation Sandstorm in the Stormwolf, with no aircraft pick, mission list or briefing, and a few jeeps close by to shoot at. A three-step guide walks you through flying, firing and missiles while you play. Flares are explained at your first missile lock, and the repair pad the first time your armour drops below half. The hints match whatever you're playing with: touch, gamepad or keyboard. Enemies don't send reinforcements and the par clock doesn't run until training is over. Press Tab, or tap **TAP TO SKIP**, to skip it.
+
+### Streaks, bonuses and pausing
+
+- **Kill streaks:** destroy enemies within 3.5 seconds of each other to build a streak. Three, five, eight and twelve in a row pay a bonus (TRIPLE KILL +300, RAMPAGE +600, UNSTOPPABLE +1000, ACE OF ACES +2000).
+- **First win of the day:** the first mission or contract you clear each day pays +1000.
+- **Pause:** P or Esc, or the pause button on touch. From there Q, or QUIT TO MENU, leaves the mission for mission select or the contract board. Nothing from that mission is kept.
+- **Impact:** a big explosion close by freezes the action for a few frames.
 
 ### Warnings
 

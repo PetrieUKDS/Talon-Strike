@@ -661,7 +661,7 @@ const G = {
     // Short screens: low in the middle, between the touch controls and above the pause button.
     // Otherwise near the top, between the gauges and the radar.
     const short = this.h < 520;
-    const pw = short ? clamp(w - 380, 300, 460) : Math.min(560, w - 480);
+    const pw = short ? clamp(w - 380, 300, 460) : small ? w - 24 : Math.min(560, w - 480);
     const x0 = (w - pw) / 2;
     const y0 = short ? this.h - (this.safe ? this.safe.b : 0) - 116 : small ? 214 : 70;
     ctx.fillStyle = 'rgba(4,10,16,0.78)';
@@ -815,18 +815,9 @@ const G = {
     requestAnimationFrame((t) => this.loop(t));
   },
 
-  // Touch screens held upright: ask for landscape, and pause a mission in progress.
-  portrait() {
-    return Input.touchMode && this.h > this.w;
-  },
-
   update(dt) {
     this.time += dt;
     this.stateT += dt;
-    if (this.portrait() && this.state === 'play') {
-      this.setState('paused');
-      Sfx.setRotor(false);
-    }
     Input.menuMode = this.state !== 'play' && this.state !== 'dying';
     Input.pollGamepad();
     if (this.state !== 'controls' && (Input.actionHit('mute') || Input.hit('btn_mute'))) Sfx.toggleMute();
@@ -1958,27 +1949,7 @@ const G = {
         if (this.state === 'complete') this.drawComplete(ctx);
         if (this.state === 'failed') this.drawFailed(ctx);
     }
-    if (this.portrait()) this.drawRotate(ctx);
   },
-
-  drawRotate(ctx) {
-    this.dim(ctx, 0.92);
-    const w = this.w, h = this.h;
-    // A phone outline turning on its side.
-    const a = (-Math.PI / 2) * clamp(((this.time * 0.8) % 2) - 0.5, 0, 1);
-    ctx.save();
-    ctx.translate(w / 2, h * 0.42);
-    ctx.rotate(a);
-    ctx.strokeStyle = HUD_AMBER;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.roundRect(-28, -48, 56, 96, 9);
-    ctx.stroke();
-    ctx.restore();
-    Hud.text(ctx, 'ROTATE YOUR PHONE', w / 2, h * 0.42 + 90, { size: 20, align: 'center', font: TITLE_FONT, weight: '900', color: HUD_AMBER });
-    Hud.text(ctx, 'The game plays in landscape', w / 2, h * 0.42 + 118, { size: 14, align: 'center', color: '#c8d6dc' });
-  },
-
   drawBase(ctx) {
     const { x, y } = this.base;
     ctx.save();
