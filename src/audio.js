@@ -167,6 +167,24 @@ const Sfx = {
   jet() {
     this.noise({ dur: 2.2, type: 'bandpass', f0: 400, f1: 1800, q: 0.6, gain: 0.18, attack: 0.6 });
   },
+  // A turbo kick: a short rising whoosh.
+  turbo() {
+    this.noise({ dur: 0.45, type: 'bandpass', f0: 300, f1: 1600, q: 0.9, gain: 0.16, attack: 0.02 });
+  },
+  // Results stars land one at a time, each a step higher; i counts from 0.
+  star(i) {
+    const f = [660, 880, 1175][i] || 1175;
+    this.tone({ f0: f, dur: 0.18, type: 'triangle', gain: 0.12 });
+    this.tone({ f0: f * 2, dur: 0.1, type: 'sine', gain: 0.05 });
+  },
+  // Buying an upgrade: a quick three-note rise.
+  upgrade() {
+    [523, 659, 784].forEach((f, k) => setTimeout(() => this.tone({ f0: f, dur: 0.12, type: 'square', gain: 0.06 }), k * 60));
+  },
+  // A new contract rank: a short fanfare.
+  rankUp() {
+    [392, 523, 659, 784, 1047].forEach((f, k) => setTimeout(() => this.tone({ f0: f, dur: k === 4 ? 0.4 : 0.11, type: 'square', gain: 0.07 }), k * 90));
+  },
   confirm() {
     this.tone({ f0: 660, dur: 0.08, type: 'square', gain: 0.06 });
     setTimeout(() => this.tone({ f0: 990, dur: 0.12, type: 'square', gain: 0.06 }), 80);

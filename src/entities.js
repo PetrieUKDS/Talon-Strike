@@ -44,6 +44,21 @@ function outlinePath(ctx) {
 
 // Helicopter seen from above, nose pointing along +x.
 // o: { body, dark, accent, glass, scale, shadow, flash, turbo }
+// Damage that just landed lingers as a pale chunk on a health bar, then drains away,
+// so every hit reads at a glance. o.ghost trails o.hp; o.barKick makes the bar jump.
+function markHit(o, before) {
+  if (o.ghost === undefined || o.ghost < before) o.ghost = before;
+  o.ghostHold = 0.35;
+  o.barKick = 1;
+}
+function drainGhost(o, dt) {
+  if (o.ghost === undefined) return;
+  o.barKick = Math.max(0, (o.barKick || 0) - dt * 5);
+  if (o.ghostHold > 0) o.ghostHold -= dt;
+  else o.ghost -= Math.max(o.maxHp * 0.5 * dt, (o.ghost - o.hp) * 4 * dt);
+  if (o.ghost <= o.hp) o.ghost = o.hp;
+}
+
 function drawChopper(ctx, x, y, angle, rotor, o) {
   const s = o.scale || 1;
   const shadow = !!o.shadow, f = !!o.flash;
@@ -1303,7 +1318,19 @@ class Player {
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
 
+    const was = this.turboOn;
     this.turboOn = c.turbo && this.turbo > 1 && ml > 0.1;
+    // Kicking in the turbo: a whoosh, a jolt and a puff of exhaust behind.
+    if (this.turboOn && !was && this.turbo > 15) {
+      Sfx.turbo();
+      g.shake(3);
+      g.turboKick = 1;
+      const ba = Math.atan2(-my, -mx);
+      for (let i = 0; i < 8; i++) {
+        const a = ba + rand(-0.6, 0.6), sp = rand(80, 220);
+        g.particles.push(new Particle(this.x + Math.cos(ba) * 16, this.y + Math.sin(ba) * 16, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.4, 0.7), rand(4, 7), 14, 'smoke'));
+      }
+    }
     if (this.turboOn) this.turbo = Math.max(0, this.turbo - 30 * dt);
     else this.turbo = Math.min(100, this.turbo + 9 * dt);
 
@@ -1416,6 +1443,7 @@ class Player {
       g.particles.push(new Particle(this.x + Math.cos(from || 0) * this.r * 1.6, this.y + Math.sin(from || 0) * this.r * 1.6, 0, 0, 0.25, 10, 30, 'flash'));
       return;
     }
+    markHit(this, this.hp);
     this.hp -= n * this.hurtMult;
     g.damageTaken += n * this.hurtMult;
     g.hurtFlash = Math.min(1, g.hurtFlash + 0.25 + n / 60);
@@ -1460,6 +1488,7 @@ class Enemy {
   }
   hurt(n, g) {
     if (this.dead) return;
+    markHit(this, this.hp);
     this.hp -= n;
     this.hitFlash = 0.07;
     this.aware = true;
@@ -1516,11 +1545,17 @@ class Enemy {
   }
   drawHealth(ctx) {
     if (this.hp >= this.maxHp || this.isBoss) return;
-    const w = this.r * 2;
+    const k = this.barKick || 0;
+    const w = this.r * 2 + k * 6, bh = 4 + k * 2;
+    const x = this.x - w / 2, y = this.y - this.r - 12 - k * 2;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(this.x - w / 2, this.y - this.r - 12, w, 4);
-    ctx.fillStyle = '#ff5a3c';
-    ctx.fillRect(this.x - w / 2, this.y - this.r - 12, (w * Math.max(0, this.hp)) / this.maxHp, 4);
+    ctx.fillRect(x, y, w, bh);
+    if (this.ghost > this.hp) {
+      ctx.fillStyle = '#fff1c8';
+      ctx.fillRect(x, y, (w * this.ghost) / this.maxHp, bh);
+    }
+    ctx.fillStyle = k > 0.6 ? '#ffffff' : '#ff5a3c';
+    ctx.fillRect(x, y, (w * Math.max(0, this.hp)) / this.maxHp, bh);
   }
   drawShadow() {}
 }

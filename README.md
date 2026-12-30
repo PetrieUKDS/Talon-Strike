@@ -121,6 +121,9 @@ The first time you play, the title screen shows a single PLAY button that goes s
 - **First win of the day:** the first mission or contract you clear each day pays +1000.
 - **Pause:** P or Esc, or the pause button on touch. From there Q, or QUIT TO MENU, leaves the mission for mission select or the contract board. Nothing from that mission is kept.
 - **Impact:** a big explosion close by freezes the action for a few frames.
+- **Damage bars:** when you or an enemy takes a hit, the health bar jolts and flashes white. The armour just lost stays as a pale chunk for a moment, then drains away.
+- **Turbo:** kicking in the turbo gives a whoosh, a jolt and a puff of exhaust. While it's on, the camera pulls back a little and speed lines streak past the edges of the screen.
+- **Rewards:** on the results screen the stars land one at a time, each with a pop and a rising note. A new contract rank gets a pulsing RANK UP line and a fanfare. Buying an upgrade flashes its row, and the new level pip bursts.
 
 ### Warnings
 

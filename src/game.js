@@ -73,10 +73,12 @@ function starString(n, of = 3) {
   return '★'.repeat(n) + '☆'.repeat(of - n);
 }
 
+const STAR_START = 1.25, STAR_GAP = 0.4; // when the results stars start landing, and the gap between them
+
 const G = {
   canvas: null,
   ctx: null,
-  w: 0, h: 0, dpr: 1, zoom: 1,
+  w: 0, h: 0, dpr: 1, zoom: 1, baseZoom: 1, zoomK: 1, turboFx: 0, turboKick: 0,
   state: 'title',
   stateT: 0,
   time: 0,
@@ -156,7 +158,8 @@ const G = {
     this.canvas.height = Math.round(this.h * this.dpr);
     // Touch screens get a closer minimum, so the action isn't tiny on a phone.
     const minZoom = matchMedia('(pointer: coarse)').matches ? 0.7 : 0.55;
-    this.zoom = clamp(Math.min(this.w, this.h) / 820, minZoom, 1.3);
+    this.baseZoom = clamp(Math.min(this.w, this.h) / 820, minZoom, 1.3);
+    this.zoom = this.baseZoom * (this.zoomK || 1);
     this.safe = readSafeArea();
     Input.layoutButtons(this.w, this.h, this.safe);
   },
@@ -1462,9 +1465,9 @@ const G = {
   drawContractComplete(ctx) {
     const info = this.contract.contract;
     const lines = [
-      starString(this.lastStars) + `   Time ${fmtTime(this.missionTime)}`,
+      { stars: this.lastStars, after: `Time ${fmtTime(this.missionTime)}` },
       ...this.bonuses.map((b) => `${b.got ? '★' : '☆'} ${b.label}${b.got ? '  +' + BONUS_STAR : ''}`),
-      ...(this.dailyBonus ? [`First win today  +${this.dailyBonus}`] : []),
+      ...(this.dailyBonus ? [{ text: `First win today  +${this.dailyBonus}`, color: HUD_AMBER }] : []),
       '',
       info.kind === 'daily' && !this.lastPay ? 'Daily pay already collected today' : `Contract pay ${this.lastPay}`,
       `Score ${this.score - this.missionStartScore}   Kills ${this.kills}`,
@@ -1476,7 +1479,13 @@ const G = {
       lines.push(`DAILY STREAK: ${s} ${s === 1 ? 'DAY' : 'DAYS'}`, 'A new daily contract arrives tomorrow.');
     } else {
       const rank = Save.contracts().rank;
-      lines.push(`CONTRACT RANK ${rank}`);
+      if (rank > this.rankBefore) {
+        lines.push({ text: `RANK UP!  CONTRACT RANK ${rank}`, color: '#5ec8ff', pulse: true });
+        if (!this.rankFanfare && this.stateT > STAR_START + STAR_GAP * 3) {
+          this.rankFanfare = true;
+          Sfx.rankUp();
+        }
+      } else lines.push(`CONTRACT RANK ${rank}`);
       if (UPGRADE_RANKS.some((r) => r > this.rankBefore && r <= rank)) lines.push('NEW UPGRADE LEVEL IN THE WORKSHOP');
     }
     lines.push('', 'PRESS SPACE / TAP FOR THE WORKSHOP');
@@ -1502,8 +1511,10 @@ const G = {
   updateWorkshop() {
     const rows = UPGRADES.length + 1;
     const buy = (i) => {
-      if (Save.buy(UPGRADES[i].id)) Sfx.pickup();
-      else Sfx.overheat();
+      if (Save.buy(UPGRADES[i].id)) {
+        Sfx.upgrade();
+        this.shop.flash = { i, t: this.time };
+      } else Sfx.overheat();
     };
     if (Input.hit('ArrowUp') || Input.hit('KeyW')) this.shop.sel = (this.shop.sel + rows - 1) % rows;
     if (Input.hit('ArrowDown') || Input.hit('KeyS') || Input.hit('Tab')) this.shop.sel = (this.shop.sel + 1) % rows;
@@ -1565,6 +1576,12 @@ const G = {
         ctx.strokeRect(x0 + 0.5, ry + 0.5, pw - 1, rowH - 7);
       }
       const mid = ry + (rowH - 6) / 2;
+      // Just bought: the row flashes green and the new level pip bursts.
+      const fl = this.shop.flash && this.shop.flash.i === i ? this.time - this.shop.flash.t : 9;
+      if (fl < 0.5) {
+        ctx.fillStyle = `rgba(125,255,176,${0.25 * (1 - fl / 0.5)})`;
+        ctx.fillRect(x0, ry, pw, rowH - 6);
+      }
       Hud.text(ctx, u.name, x0 + 14, mid + (twoLine ? -3 : 5), { size: small ? 13 : 15, color: sel ? '#ffffff' : '#c8d6dc' });
       if (twoLine) Hud.text(ctx, `${u.desc} per level`, x0 + 14, mid + 13, { size: 11, color: '#9fb4c0' });
       // Levels past the ones on sale are drawn as empty outlines.
@@ -1572,7 +1589,16 @@ const G = {
         const px = x0 + pw * 0.5 + k * 16;
         if (k < Save.maxLevel()) {
           ctx.fillStyle = k < lvl ? HUD_GREEN : 'rgba(255,255,255,0.15)';
-          ctx.fillRect(px, mid - 6, 11, 12);
+          if (k === lvl - 1 && fl < 0.6) {
+            const e = fl / 0.6, grow = 1 + 0.8 * (1 - e) * (1 - e);
+            ctx.fillStyle = e < 0.3 ? '#ffffff' : HUD_GREEN;
+            ctx.fillRect(px + 5.5 - 5.5 * grow, mid - 6 * grow, 11 * grow, 12 * grow);
+            ctx.fillStyle = `rgba(125,255,176,${1 - e})`;
+            for (let n = 0; n < 8; n++) {
+              const a = (n / 8) * TAU + 0.3, d = 6 + e * 26;
+              ctx.fillRect(px + 5.5 + Math.cos(a) * d - 1.5, mid + Math.sin(a) * d - 1.5, 3, 3);
+            }
+          } else ctx.fillRect(px, mid - 6, 11, 12);
         } else {
           ctx.strokeStyle = 'rgba(255,255,255,0.25)';
           ctx.lineWidth = 1;
@@ -1621,6 +1647,8 @@ const G = {
       this.saveBest();
       this.lastEarned = this.score - this.missionStartScore;
       this.rankBefore = Save.contracts().rank;
+      this.starsShown = 0;
+      this.rankFanfare = false;
       if (c) Save.contractCleared(c, this.lastEarned, this.score - this.missionStartScore);
       else Save.cleared(this.missionIndex, this.lastEarned, this.lastStars);
       this.banner(c ? 'CONTRACT COMPLETE' : 'MISSION COMPLETE', HUD_AMBER);
@@ -1663,7 +1691,9 @@ const G = {
         this.particles.push(new Particle(e.x + rand(-5, 5), e.y + rand(-5, 5), rand(-10, 10), rand(-10, 10), rand(1, 1.8), rand(4, 7), 12, 'smoke'));
         if (hpf < 0.2) this.particles.push(new Particle(e.x + rand(-4, 4), e.y + rand(-4, 4), 0, 0, 0.3, rand(3, 6), 4, 'fire'));
       }
+      drainGhost(e, dt);
     }
+    drainGhost(p, dt);
     this.updateDelayed(dt);
     for (const f of this.friendlies) if (!f.dead) f.update(dt, this);
     if (this.state === 'play' && this.mission.update) this.mission.update(this, dt);
@@ -1734,6 +1764,13 @@ const G = {
       this.cam.x += (p.x + lx - this.cam.x) * k;
       this.cam.y += (p.y + ly - this.cam.y) * k;
     }
+    // Turbo pulls the camera back a little and brings in speed lines; the start gives a kick.
+    const tOn = !p.dead && p.turboOn && this.state === 'play';
+    const ke = 1 - Math.exp(-3 * dt);
+    this.zoomK += ((tOn ? 0.9 : 1) - this.zoomK) * ke;
+    this.zoom = this.baseZoom * this.zoomK;
+    this.turboFx += ((tOn ? 1 : 0) - this.turboFx) * (1 - Math.exp(-(tOn ? 6 : 3) * dt));
+    this.turboKick = Math.max(0, this.turboKick - dt * 3);
     this.shakeAmt *= Math.exp(-7 * dt);
     this.shakeX = rand(-1, 1) * this.shakeAmt;
     this.shakeY = rand(-1, 1) * this.shakeAmt;
@@ -1920,6 +1957,7 @@ const G = {
     // Screen space
     ctx.setTransform(d, 0, 0, d, 0, 0);
     Weather.draw(ctx, this.w, this.h);
+    if (this.turboFx > 0.02 && showPlayer) this.drawSpeedLines(ctx);
     switch (this.state) {
       case 'title': this.drawTitle(ctx); break;
       case 'hangar': this.drawHangar(ctx); break;
@@ -2319,10 +2357,73 @@ const G = {
     Hud.text(ctx, title, w / 2, top, { size: small ? 26 : 42, align: 'center', font: TITLE_FONT, weight: '900', color });
     let y = top + 44;
     for (const l of lines) {
-      Hud.text(ctx, l, w / 2, y, { size: small ? 13 : 16, align: 'center', color: '#d6e2e8' });
+      if (l && l.stars !== undefined) this.drawStarRow(ctx, l, y, small);
+      else if (l && l.text !== undefined) {
+        const pulse = l.pulse ? 1 + 0.08 * Math.sin(this.time * 8) : 1;
+        Hud.text(ctx, l.text, w / 2, y, { size: Math.round((small ? 13 : 16) * pulse), align: 'center', weight: l.pulse ? '700' : '', color: l.color || '#d6e2e8' });
+      } else Hud.text(ctx, l, w / 2, y, { size: small ? 13 : 16, align: 'center', color: '#d6e2e8' });
       y += 24;
     }
     return y;
+  },
+
+  // Streaks rushing past while the turbo is on, thicker for a moment when it kicks in.
+  // They're laid out from fixed per-line seeds, so nothing needs storing between frames.
+  drawSpeedLines(ctx) {
+    const p = this.player, v = Math.hypot(p.vx, p.vy);
+    if (v < 60) return;
+    const dx = p.vx / v, dy = p.vy / v, nx = -dy, ny = dx;
+    const s = this.worldToScreen(p.x, p.y);
+    const R = Math.hypot(this.w, this.h) / 2 + 60;
+    const n = this.lowFx() ? 16 : 30, k = this.turboKick;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const h1 = Math.sin(i * 12.9898) * 43758.5453, h2 = Math.sin(i * 78.233) * 12345.678;
+      const f1 = h1 - Math.floor(h1), f2 = h2 - Math.floor(h2);
+      const u = (f1 * 2 - 1) * R;
+      const along = ((f2 * 2 * R - this.time * (900 + f2 * 900)) % (2 * R) + 2 * R) % (2 * R) - R;
+      const x = s.x + nx * u + dx * along, y = s.y + ny * u + dy * along;
+      const dc = Math.hypot(x - s.x, y - s.y);
+      const a = this.turboFx * 0.32 * clamp((dc - 110) / 220, 0, 1);
+      if (a <= 0.01) continue;
+      const len = 60 + f1 * 90 + k * 80;
+      ctx.strokeStyle = `rgba(220,240,255,${a})`;
+      ctx.lineWidth = 1.5 + k * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + dx * len, y + dy * len);
+      ctx.stroke();
+    }
+  },
+
+  // The results stars land one at a time, each with a pop, a ring and a rising note.
+  // l: { stars: earned, after: text drawn to the right }.
+  drawStarRow(ctx, l, y, small) {
+    const size = small ? 22 : 28, gap = size * 1.15;
+    ctx.font = `${small ? 13 : 16}px ${FONT}`;
+    const tw = l.after ? ctx.measureText(l.after).width + 18 : 0;
+    const x0 = this.w / 2 - (gap * 3 + tw) / 2 + gap / 2;
+    const t = this.stateT - STAR_START;
+    for (let i = 0; i < 3; i++) {
+      const ti = t - i * STAR_GAP;
+      if (ti < 0) continue;
+      const got = i < l.stars;
+      if (got && this.starsShown <= i) {
+        this.starsShown = i + 1;
+        Sfx.star(i);
+        if (i === 2) this.shake(4);
+      }
+      const x = x0 + i * gap, pop = got ? 1 + 0.9 * Math.max(0, 1 - ti / 0.22) : 1;
+      if (got && ti < 0.5) {
+        ctx.strokeStyle = `rgba(255,192,74,${1 - ti / 0.5})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y - size * 0.35, size * (0.5 + ti * 2.4), 0, TAU);
+        ctx.stroke();
+      }
+      Hud.text(ctx, got ? '★' : '☆', x, y + size * 0.05, { size: Math.round(size * pop), align: 'center', base: 'alphabetic', color: got ? HUD_AMBER : 'rgba(255,255,255,0.35)' });
+    }
+    if (l.after) Hud.text(ctx, l.after, x0 + gap * 2.5 + 18, y, { size: small ? 13 : 16, color: '#d6e2e8' });
   },
 
   drawComplete(ctx) {
@@ -2330,9 +2431,9 @@ const G = {
     if (this.contract) return this.drawContractComplete(ctx);
     const last = (this.missionIndex + 1) % MISSIONS.length === 0;
     const lines = [
-      starString(this.lastStars) + `   Time ${fmtTime(this.missionTime)}`,
+      { stars: this.lastStars, after: `Time ${fmtTime(this.missionTime)}` },
       ...this.bonuses.map((b) => `${b.got ? '★' : '☆'} ${b.label}${b.got ? '  +' + BONUS_STAR : ''}`),
-      ...(this.dailyBonus ? [`First win today  +${this.dailyBonus}`] : []),
+      ...(this.dailyBonus ? [{ text: `First win today  +${this.dailyBonus}`, color: HUD_AMBER }] : []),
       '',
       `Score ${this.score}   Kills ${this.kills}`, `Earned ${this.lastEarned}   Funds ${Save.data.funds}`, '',
     ];

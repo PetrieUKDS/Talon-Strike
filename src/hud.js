@@ -17,11 +17,16 @@ const Hud = {
     ctx.fillText(s, x, y);
   },
 
-  bar(ctx, x, y, w, h, frac, color, label) {
+  // ghost: where the bar was a moment ago; the drop shows as a pale chunk that drains away.
+  bar(ctx, x, y, w, h, frac, color, label, ghost) {
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.fillRect(x, y, w, h);
+    if (ghost > frac) {
+      ctx.fillStyle = '#fff1c8';
+      ctx.fillRect(x, y, w * clamp(ghost, 0, 1), h);
+    }
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w * clamp(frac, 0, 1), h);
     if (label) this.text(ctx, label, x - 8, y + h - 1, { size: 12, align: 'right', color });
@@ -45,7 +50,10 @@ const Hud = {
     // --- gauges
     const bx = 70, bw = small ? 110 : 150;
     const hpCol = p.hp > 60 ? HUD_GREEN : p.hp > 30 ? HUD_AMBER : HUD_RED;
-    this.bar(ctx, bx, y, bw, 9, p.hp / p.maxHp, hpCol, 'ARMOR');
+    // A hit makes the armour bar jolt and flash before the lost chunk drains.
+    const kick = p.barKick || 0;
+    const jx = kick * rand(-3, 3), jy = kick * rand(-2, 2);
+    this.bar(ctx, bx + jx, y + jy, bw, 9, p.hp / p.maxHp, kick > 0.6 ? '#ffffff' : hpCol, 'ARMOR', p.ghost / p.maxHp);
     y += 17;
     this.bar(ctx, bx, y, bw, 7, p.turbo / 100, '#5ec8ff', 'TURBO');
     y += 15;
@@ -100,7 +108,7 @@ const Hud = {
       const bw2 = Math.min(360, w - 260);
       const by = small ? 196 : 66;
       this.text(ctx, boss.name, w / 2, by, { size: 12, align: 'center', color: HUD_RED });
-      this.bar(ctx, w / 2 - bw2 / 2, by + 6, bw2, 8, boss.hp / boss.maxHp, HUD_RED);
+      this.bar(ctx, w / 2 - bw2 / 2, by + 6, bw2, 8, boss.hp / boss.maxHp, HUD_RED, null, boss.ghost / boss.maxHp);
     }
 
     this.radar(ctx, g, rx, 78 + safe.t, small ? 52 : 64);
