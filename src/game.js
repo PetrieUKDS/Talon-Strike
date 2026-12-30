@@ -74,6 +74,8 @@ function starString(n, of = 3) {
 }
 
 const STAR_START = 1.25, STAR_GAP = 0.4; // when the results stars start landing, and the gap between them
+const SPEED_LINE_COLS = [0.08, 0.16, 0.24, 0.32].map((a) => `rgba(220,240,255,${a})`);
+const REVEAL_END = STAR_START + STAR_GAP * 3; // all stars down; a rank-up shows from here
 
 const G = {
   canvas: null,
@@ -340,7 +342,16 @@ const G = {
     this.reinforceT = this.mission.reinforce.every;
     this.cam.x = this.player.x;
     this.cam.y = this.player.y;
+    this.resetTurboFx();
     this.setState('briefing');
+  },
+
+  // Turbo's camera pull-back and speed lines only ease during play, so clear them between missions.
+  resetTurboFx() {
+    this.zoomK = 1;
+    this.turboFx = 0;
+    this.turboKick = 0;
+    this.zoom = this.baseZoom;
   },
 
   // Leave a mission in progress for the contract board or mission select. Nothing from it is kept.
@@ -349,6 +360,7 @@ const G = {
     Sfx.setRotor(false);
     gc(`${this.outcomeTag()}/quit/${minBucket(this.missionTime)}`);
     this.score = this.missionStartScore;
+    this.resetTurboFx();
     if (this.contract) this.openContracts();
     else this.openMissions();
   },
@@ -906,6 +918,7 @@ const G = {
       case 'complete':
       case 'failed':
         this.updateWorld(dt);
+        if (this.state === 'complete') this.updateCelebration();
         if (this.stateT < 1.2) break;
         if (this.reviving || this.bonusBusy) break;
         if (this.state === 'complete' && this.canDouble() && (Input.hit('KeyC') || (this.tapHit() || {}).kind === 'double')) {
@@ -920,6 +933,15 @@ const G = {
           if (this.contract) this.openContracts();
           else this.openMissions();
         } else if (Input.confirm()) {
+          // The first tap during the star reveal finishes it rather than leaving.
+          if (this.state === 'complete' && this.stateT < REVEAL_END) {
+            this.stateT = REVEAL_END;
+            if (this.starsShown < this.lastStars) {
+              this.starsShown = this.lastStars;
+              Sfx.star(this.lastStars - 1);
+            }
+            break;
+          }
           Sfx.confirm();
           if (this.state === 'complete') this.openWorkshop(this.contract ? 'contracts' : this.missionIndex + 1);
           else this.retry();
@@ -1465,7 +1487,7 @@ const G = {
   drawContractComplete(ctx) {
     const info = this.contract.contract;
     const lines = [
-      { stars: this.lastStars, after: `Time ${fmtTime(this.missionTime)}` },
+      ...this.starLines(),
       ...this.bonuses.map((b) => `${b.got ? '★' : '☆'} ${b.label}${b.got ? '  +' + BONUS_STAR : ''}`),
       ...(this.dailyBonus ? [{ text: `First win today  +${this.dailyBonus}`, color: HUD_AMBER }] : []),
       '',
@@ -1479,13 +1501,8 @@ const G = {
       lines.push(`DAILY STREAK: ${s} ${s === 1 ? 'DAY' : 'DAYS'}`, 'A new daily contract arrives tomorrow.');
     } else {
       const rank = Save.contracts().rank;
-      if (rank > this.rankBefore) {
-        lines.push({ text: `RANK UP!  CONTRACT RANK ${rank}`, color: '#5ec8ff', pulse: true });
-        if (!this.rankFanfare && this.stateT > STAR_START + STAR_GAP * 3) {
-          this.rankFanfare = true;
-          Sfx.rankUp();
-        }
-      } else lines.push(`CONTRACT RANK ${rank}`);
+      if (rank > this.rankBefore) lines.push(this.stateT > REVEAL_END ? { text: `RANK UP!  CONTRACT RANK ${rank}`, color: '#5ec8ff', pulse: true } : '');
+      else lines.push(`CONTRACT RANK ${rank}`);
       if (UPGRADE_RANKS.some((r) => r > this.rankBefore && r <= rank)) lines.push('NEW UPGRADE LEVEL IN THE WORKSHOP');
     }
     lines.push('', 'PRESS SPACE / TAP FOR THE WORKSHOP');
@@ -1957,7 +1974,7 @@ const G = {
     // Screen space
     ctx.setTransform(d, 0, 0, d, 0, 0);
     Weather.draw(ctx, this.w, this.h);
-    if (this.turboFx > 0.02 && showPlayer) this.drawSpeedLines(ctx);
+    if (this.turboFx > 0.02 && showPlayer && this.state === 'play') this.drawSpeedLines(ctx);
     switch (this.state) {
       case 'title': this.drawTitle(ctx); break;
       case 'hangar': this.drawHangar(ctx); break;
@@ -2367,6 +2384,22 @@ const G = {
     return y;
   },
 
+  // The results stars' notes and the rank-up fanfare, timed to match drawStarRow. They stay
+  // quiet while the double-pay ad runs, so nothing queues up behind the muted sound.
+  updateCelebration() {
+    const quiet = this.bonusBusy;
+    const due = clamp(Math.floor((this.stateT - STAR_START) / STAR_GAP) + 1, 0, this.lastStars);
+    while (this.starsShown < due) {
+      const i = this.starsShown++;
+      if (!quiet) Sfx.star(i);
+      if (i === 2) this.shake(4);
+    }
+    if (this.contract && !this.rankFanfare && this.stateT > REVEAL_END && Save.contracts().rank > this.rankBefore) {
+      this.rankFanfare = true;
+      if (!quiet) Sfx.rankUp();
+    }
+  },
+
   // Streaks rushing past while the turbo is on, thicker for a moment when it kicks in.
   // They're laid out from fixed per-line seeds, so nothing needs storing between frames.
   drawSpeedLines(ctx) {
@@ -2375,8 +2408,10 @@ const G = {
     const dx = p.vx / v, dy = p.vy / v, nx = -dy, ny = dx;
     const s = this.worldToScreen(p.x, p.y);
     const R = Math.hypot(this.w, this.h) / 2 + 60;
-    const n = this.lowFx() ? 16 : 30, k = this.turboKick;
-    ctx.lineCap = 'round';
+    const n = this.lowFx() ? 8 : 30, k = this.turboKick;
+    const sf = clamp(v / p.vehicle.turboSpeed, 0.4, 1.2); // slower flight, shorter streaks
+    // Lines are sorted into four brightness steps, each drawn as one path.
+    const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], used = [0, 0, 0, 0];
     for (let i = 0; i < n; i++) {
       const h1 = Math.sin(i * 12.9898) * 43758.5453, h2 = Math.sin(i * 78.233) * 12345.678;
       const f1 = h1 - Math.floor(h1), f2 = h2 - Math.floor(h2);
@@ -2384,16 +2419,28 @@ const G = {
       const along = ((f2 * 2 * R - this.time * (900 + f2 * 900)) % (2 * R) + 2 * R) % (2 * R) - R;
       const x = s.x + nx * u + dx * along, y = s.y + ny * u + dy * along;
       const dc = Math.hypot(x - s.x, y - s.y);
-      const a = this.turboFx * 0.32 * clamp((dc - 110) / 220, 0, 1);
-      if (a <= 0.01) continue;
-      const len = 60 + f1 * 90 + k * 80;
-      ctx.strokeStyle = `rgba(220,240,255,${a})`;
-      ctx.lineWidth = 1.5 + k * 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + dx * len, y + dy * len);
-      ctx.stroke();
+      const step = Math.ceil(clamp((dc - 110) / 220, 0, 1) * 4) - 1;
+      if (step < 0) continue;
+      const len = (60 + f1 * 90) * sf + k * 80;
+      paths[step].moveTo(x, y);
+      paths[step].lineTo(x + dx * len, y + dy * len);
+      used[step] = 1;
     }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.5 + k * 1.5;
+    for (let b = 0; b < 4; b++) {
+      if (!used[b]) continue;
+      ctx.strokeStyle = SPEED_LINE_COLS[b];
+      ctx.globalAlpha = this.turboFx;
+      ctx.stroke(paths[b]);
+    }
+    ctx.globalAlpha = 1;
+  },
+
+  // The stars row with the mission time beside it, or on the next line on narrow screens.
+  starLines() {
+    const time = `Time ${fmtTime(this.missionTime)}`;
+    return this.w < 360 ? [{ stars: this.lastStars }, time] : [{ stars: this.lastStars, after: time }];
   },
 
   // The results stars land one at a time, each with a pop, a ring and a rising note.
@@ -2408,11 +2455,6 @@ const G = {
       const ti = t - i * STAR_GAP;
       if (ti < 0) continue;
       const got = i < l.stars;
-      if (got && this.starsShown <= i) {
-        this.starsShown = i + 1;
-        Sfx.star(i);
-        if (i === 2) this.shake(4);
-      }
       const x = x0 + i * gap, pop = got ? 1 + 0.9 * Math.max(0, 1 - ti / 0.22) : 1;
       if (got && ti < 0.5) {
         ctx.strokeStyle = `rgba(255,192,74,${1 - ti / 0.5})`;
@@ -2431,7 +2473,7 @@ const G = {
     if (this.contract) return this.drawContractComplete(ctx);
     const last = (this.missionIndex + 1) % MISSIONS.length === 0;
     const lines = [
-      { stars: this.lastStars, after: `Time ${fmtTime(this.missionTime)}` },
+      ...this.starLines(),
       ...this.bonuses.map((b) => `${b.got ? '★' : '☆'} ${b.label}${b.got ? '  +' + BONUS_STAR : ''}`),
       ...(this.dailyBonus ? [{ text: `First win today  +${this.dailyBonus}`, color: HUD_AMBER }] : []),
       '',

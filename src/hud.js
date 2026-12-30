@@ -51,7 +51,7 @@ const Hud = {
     const bx = 70, bw = small ? 110 : 150;
     const hpCol = p.hp > 60 ? HUD_GREEN : p.hp > 30 ? HUD_AMBER : HUD_RED;
     // A hit makes the armour bar jolt and flash before the lost chunk drains.
-    const kick = p.barKick || 0;
+    const kick = g.state === 'play' ? p.barKick || 0 : 0; // no frozen jitter on the pause screen
     const jx = kick * rand(-3, 3), jy = kick * rand(-2, 2);
     this.bar(ctx, bx + jx, y + jy, bw, 9, p.hp / p.maxHp, kick > 0.6 ? '#ffffff' : hpCol, 'ARMOR', p.ghost / p.maxHp);
     y += 17;

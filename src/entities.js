@@ -42,13 +42,14 @@ function outlinePath(ctx) {
   ctx.stroke();
 }
 
-// Helicopter seen from above, nose pointing along +x.
-// o: { body, dark, accent, glass, scale, shadow, flash, turbo }
 // Damage that just landed lingers as a pale chunk on a health bar, then drains away,
 // so every hit reads at a glance. o.ghost trails o.hp; o.barKick makes the bar jump.
+// Only a fresh chunk gets the pause before draining, so steady fire can't freeze it.
 function markHit(o, before) {
-  if (o.ghost === undefined || o.ghost < before) o.ghost = before;
-  o.ghostHold = 0.35;
+  if (o.ghost === undefined || o.ghost <= before) {
+    o.ghost = before;
+    o.ghostHold = 0.35;
+  }
   o.barKick = 1;
 }
 function drainGhost(o, dt) {
@@ -59,6 +60,8 @@ function drainGhost(o, dt) {
   if (o.ghost <= o.hp) o.ghost = o.hp;
 }
 
+// Helicopter seen from above, nose pointing along +x.
+// o: { body, dark, accent, glass, scale, shadow, flash, turbo }
 function drawChopper(ctx, x, y, angle, rotor, o) {
   const s = o.scale || 1;
   const shadow = !!o.shadow, f = !!o.flash;
@@ -1321,12 +1324,15 @@ class Player {
     const was = this.turboOn;
     this.turboOn = c.turbo && this.turbo > 1 && ml > 0.1;
     // Kicking in the turbo: a whoosh, a jolt and a puff of exhaust behind.
-    if (this.turboOn && !was && this.turbo > 15) {
+    // The cooldown stops a stick passing through its dead zone from kicking again and again.
+    this.kickCd = (this.kickCd || 0) - dt;
+    if (this.turboOn && !was && this.turbo > 15 && this.kickCd <= 0) {
+      this.kickCd = 1;
       Sfx.turbo();
       g.shake(3);
       g.turboKick = 1;
       const ba = Math.atan2(-my, -mx);
-      for (let i = 0; i < 8; i++) {
+      for (let i = g.lowFx() ? 4 : 8; i > 0; i--) {
         const a = ba + rand(-0.6, 0.6), sp = rand(80, 220);
         g.particles.push(new Particle(this.x + Math.cos(ba) * 16, this.y + Math.sin(ba) * 16, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.4, 0.7), rand(4, 7), 14, 'smoke'));
       }
@@ -1545,7 +1551,7 @@ class Enemy {
   }
   drawHealth(ctx) {
     if (this.hp >= this.maxHp || this.isBoss) return;
-    const k = this.barKick || 0;
+    const k = G.state === 'play' ? this.barKick || 0 : 0;
     const w = this.r * 2 + k * 6, bh = 4 + k * 2;
     const x = this.x - w / 2, y = this.y - this.r - 12 - k * 2;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -1554,7 +1560,7 @@ class Enemy {
       ctx.fillStyle = '#fff1c8';
       ctx.fillRect(x, y, (w * this.ghost) / this.maxHp, bh);
     }
-    ctx.fillStyle = k > 0.6 ? '#ffffff' : '#ff5a3c';
+    ctx.fillStyle = k > 0.45 ? '#ffffff' : '#ff5a3c';
     ctx.fillRect(x, y, (w * Math.max(0, this.hp)) / this.maxHp, bh);
   }
   drawShadow() {}
